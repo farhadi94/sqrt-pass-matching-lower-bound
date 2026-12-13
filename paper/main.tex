@@ -1,0 +1,957 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=green!35!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+
+\setlength{\emergencystretch}{2em}
+\hypersetup{pdftitle={Semi-Streaming Approximate Matching Requires Polynomially Many Passes},
+  bookmarksnumbered=true}
+
+% ---------- theorem environments ----------
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{fact}[theorem]{Fact}
+\crefname{fact}{Fact}{Facts}
+\crefname{figure}{Figure}{Figures}
+
+% ---------- macros ----------
+\newcommand{\eps}{\varepsilon}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Law}{\mathcal{L}}
+\newcommand{\Unif}{\mathrm{Unif}}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\KL}{D_{\mathrm{KL}}}
+\newcommand{\polylog}{\operatorname{polylog}}
+\newcommand{\cA}{\mathcal{A}}
+\newcommand{\cP}{\mathcal{P}}
+\newcommand{\In}{\mathrm{In}}
+\newcommand{\Out}{\mathrm{Out}}
+\newcommand{\pin}{\mathrm{in}}
+\newcommand{\pout}{\mathrm{out}}
+\newcommand{\dg}{\vec{G}}
+
+% colours used in figures
+\definecolor{ink}{HTML}{152F46}
+\definecolor{teal}{HTML}{006961}
+\definecolor{rust}{HTML}{9D421E}
+\definecolor{muted}{HTML}{485F70}
+\definecolor{sea}{HTML}{1F5A96}
+
+\title{Semi-Streaming Approximate Matching\\ Requires Polynomially Many Passes}
+\date{December 2026}
+% The title block has no author line.
+\makeatletter
+\renewcommand{\@maketitle}{%
+  \begin{center}%
+    {\LARGE\@title\par}%
+    \vskip 1em%
+    {\large\@date\par}%
+  \end{center}%
+  \vskip .5em}
+\makeatother
+\author{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We show that every randomized semi-streaming algorithm needs
+$\Omega(1/\sqrt\eps)$ passes to find a $(1-\eps)$-approximate maximum matching
+when the edges arrive in adversarial order. The best previous unconditional
+lower bound was $\Omega(\log(1/\eps))$ passes, and the best upper bound is
+$O(1/\eps^2)$.
+
+The lower bound already holds for bipartite graphs. It also holds if the
+algorithm knows the size of a maximum matching in advance, and if it only has
+to output a fractional matching. The proof combines a communication bound,
+which follows one random branch of a tree of table lookups, with a graph gadget
+that turns the lookups into vertex-disjoint augmenting paths. The results are
+formally verified in Lean.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}\label{sec:intro}
+%=====================================================================
+
+In the semi-streaming model of Feigenbaum et al.~\cite{FKMSZ05}, the edges of
+an $n$-vertex graph $G$ arrive one at a time in an order chosen by an
+adversary. An algorithm has $O(n\polylog n)$ bits of memory and may read the
+same sequence several times. We ask how many passes it needs to find a
+matching of size at least $(1-\eps)\mu(G)$, where $\mu(G)$ is the size of a
+maximum matching in $G$ and $0<\eps<1$ is a fixed constant.
+
+McGregor~\cite{McG05} showed that the number of passes can be bounded by a
+function of $\eps$ alone. For bipartite graphs, Eggert, Kliemann and
+Srivastav~\cite{EKS09} made this function polynomial in $1/\eps$, and the
+auction algorithm of Assadi, Liu and Tarjan~\cite{ALT21} brought it down to
+$O(1/\eps^2)$; see also the earlier work of Ahn and Guha~\cite{AG13}. Terao~\cite{Ter26} and Chen~\cite{Che26} recently gave the same
+bound for general graphs.
+
+Much less was known in the other direction. The first unconditional lower
+bound for semi-streaming algorithms that grows with $1/\eps$ is due to Liu, Naidu, Nguyen and
+Sundaresan~\cite{LNNS26}; see also Sundaresan's thesis~\cite{Sun26}. They
+showed that no $p$-pass semi-streaming algorithm achieves a ratio better than
+$1-3^{-p}$ by a constant. A $(1-\eps)$-approximation therefore requires
+$\Omega(\log(1/\eps))$ passes. This left open whether
+$\polylog(1/\eps)$ passes are enough.
+
+\subsection{Results}
+
+We show that they are not.
+
+\begin{theorem}\label{thm:main}
+For every fixed $\eps\in(0,1)$, a randomized semi-streaming algorithm that finds a
+$(1-\eps)$-approximate maximum matching with probability at least $2/3$ on every
+input needs $\Omega(1/\sqrt\eps)$ passes. This already holds for bipartite
+graphs, and for algorithms that output a fractional matching.
+\end{theorem}
+
+\Cref{thm:main} follows from a lower bound on the space for each number of
+passes.
+
+\begin{theorem}\label{thm:space}
+Let $p\ge1$ be an integer and let $0<\eps\le1/(64p^2)$. There is a constant
+$c>0$ that depends only on $p$ such that the following holds for infinitely
+many $n$. Consider a randomized $p$-pass streaming algorithm that outputs an
+integral or fractional matching of size at least $(1-\eps)\mu(G)$ with
+probability at least $2/3$, for every $n$-vertex bipartite graph $G$ and every
+order of its edges. Then the algorithm uses at least
+\[
+   n^{\,1+c/(\log\log n)^p}
+\]
+bits of space.
+\end{theorem}
+
+\begin{proof}[Proof of \cref{thm:main} from \cref{thm:space}]
+If $\eps>1/64$, then $1/\sqrt\eps<8$, and the theorem only says that at least one
+pass is needed. This is clear, since $\eps<1$. So let $\eps\le1/64$, and let $p=\lfloor1/(8\sqrt\eps)\rfloor\ge1$. An
+algorithm with fewer than $p$ passes can be viewed as a $p$-pass algorithm that ignores the
+remaining passes. By \cref{thm:space}, a $p$-pass algorithm needs
+$n^{1+c/(\log\log n)^p}$ bits of space for infinitely many $n$. For large $n$
+this is more than $n\log^kn$ for every constant $k$. So a semi-streaming
+algorithm needs more than $p$ passes, and $p=\Omega(1/\sqrt\eps)$.
+\end{proof}
+
+Our hard graphs have a perfect matching. So $\mu(G)=n/2$ is known, and the
+difficulty is only in finding the edges. Estimating $\mu(G)$ is a different
+problem, and our proof says nothing about it. We have not tried to optimize the
+constants.
+
+\subsection{Overview of the proof}\label{sec:overview}
+
+\paragraph{Table lookups.}
+The stream hides a sequence of table lookups. Take $p=2$. There is a secret
+index $f_0$, and there are two tables $f_1$ and $f_2$ with random entries. For
+each pair of labels $x,y$ we would like to know
+\[
+   f_2\bigl(xy,\ f_1(x,f_0)\bigr),
+\]
+where $xy$ is the sequence formed by the two labels. So $f_0$ selects an entry
+of $f_1$ for each $x$, and the content of this entry selects which entry of
+$f_2$ to read for each $xy$. In every pass the stream presents $f_2$ first,
+then $f_1$, and $f_0$ last. During the first pass the algorithm cannot tell
+which entries of $f_1$ matter, because it only learns $f_0$ at the end. In the
+second pass it can find the right entries of $f_1$, but by then $f_2$ has gone
+by again. A third pass would be enough. In general there are $p$ tables, which
+can be resolved in $p+1$ passes but not in $p$. We think of the sequences of
+labels as the nodes of a tree of depth $p$, in which $xy$ is a child of $x$.
+
+An algorithm could still store some entries of $f_2$ in the hope that they
+will be needed, or try to learn something about $f_1$ in the first pass. We
+bound all such strategies at once by following one uniformly random branch of
+the tree. The index at each node of this branch stays close to uniform given
+everything written so far. Its distance from uniform grows only a little at
+each level, because a table has many more entries than the algorithm has bits
+of memory (\cref{lem:lookup}).
+
+\paragraph{From lookups to matchings.}
+We build a graph $G$ with a matching $M$ that is $R$ edges short of perfect
+and has exactly $R$ augmenting paths, all vertex-disjoint. Each path
+goes down the tree to a leaf and back up, and the edge in the middle of the
+path tells us the value at this leaf. Any matching with $|M|+h$ edges reveals at
+least $h$ of the paths, and therefore many values. The optimum
+$\mu(G)=|M|+R$ will be $O(p^2R)$. So if $\eps$ is a small enough multiple of
+$1/p^2$, then a $(1-\eps)$-approximate matching must reveal a constant fraction
+of the paths, and the communication bound applies.
+
+\paragraph{Sharing children.}
+The edges for a table have to be placed in the graph before we know which of its entries
+will be used. A separate copy of the subtree for every possible index would
+be far too expensive. Instead, all indices at a node share the same
+children. This saves vertices, but now a path could enter a child using
+one index and leave it using another, and so report a wrong value.
+
+We prevent this by giving every child label $y$ two \emph{ports} for each
+index, an entrance port and an exit port (\cref{fig:graph}). The label $y$ is
+a vector, and each index $i$ has a sign vector $\chi_i$. The inner
+product $\langle\chi_i,y\rangle$, taken modulo a suitable integer, places $y$ in one
+of $8p$ equal bands. If
+$y$ is in one of the bands $0$ and $1$, we do not use it for the index $i$.
+Otherwise we subtract a multiple of $\chi_i$ from $y$ that moves it to band $0$.
+This gives the entrance port. The exit port is obtained in the same way, but with band $1$.
+The ports obtained in this way are called \emph{active} for $i$.
+
+Suppose that a path starts and ends at ports that are active for the correct
+index, but enters or leaves the child $y$ with a wrong index. Different sign
+vectors are almost orthogonal, so moving $y$ along a wrong sign vector hardly changes its
+band for the correct index. If the path enters with a wrong index, $y$ must
+therefore be in band $0$ for the correct index, and if it leaves with a wrong index, $y$ must be
+in band $1$. Both cannot happen at once. If only one of the two indices is wrong, then $y$ is
+used for the correct index and is in neither of these bands.
+
+\paragraph{The number of vertices.}
+For each index we lose the labels in two of the $8p$ bands, and also those close to the end of a
+band. This is an $O(1/p)$ fraction of the children. Over $p$ levels we therefore keep a constant fraction of the
+leaves. The price is that a node has about $8p$ entrance ports and $8p$ exit ports
+for each of its children. Each of the $p$ levels then has $O(pR)$ vertices, which
+gives $O(p^2R)$ in total. In~\cite{LNNS26} every level loses a factor of
+about three, which is where the ratio $1-3^{-p}$ comes from.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Stealth,
+  port/.style={draw=ink!55,fill=white,rounded corners=2pt},
+  act/.style={port,fill=rust!16,draw=rust!70},
+  node box/.style={draw=ink!25,fill=ink!4,rounded corners=4pt},
+  dot/.style={circle,fill=ink!75,inner sep=1.1pt},
+  r/.style={->,rust,line width=.95pt},
+  b/.style={->,teal,densely dashed,line width=.95pt},
+  lab/.style={font=\small}]
+  % children
+  \foreach \k/\c in {1/2.1,2/0,3/-2.1}{
+    \draw[node box] (3.35,\c-.85) rectangle (8.65,\c+.85);
+    \foreach \q/\e in {1/.4,2/-.4}{
+      \draw[port] (3.6,\c+\e-.31) rectangle (4.2,\c+\e+.31);
+      \draw[port] (7.8,\c+\e-.31) rectangle (8.4,\c+\e+.31);
+      \foreach \t/\u in {0/.14,1/-.14}{
+        \node[dot] (I\k\q\t) at (3.9,\c+\e+\u) {};
+        \node[dot] (O\k\q\t) at (8.1,\c+\e+\u) {};
+      }
+    }
+  }
+  % root ports
+  \foreach \k/\c/\sty in {1/2.1/act,2/0/act,3/-2.1/port}{
+    \draw[\sty] (-.3,\c-.38) rectangle (.3,\c+.38);
+    \draw[\sty] (11.7,\c-.38) rectangle (12.3,\c+.38);
+    \foreach \t/\u in {0/.17,1/-.17}{
+      \node[dot] (A\k\t) at (0,\c+\u) {};
+      \node[dot] (Z\k\t) at (12,\c+\u) {};
+    }
+  }
+  % complete paths
+  \foreach \t in {0,1}{
+    \draw[r] (A1\t)--(I11\t); \draw[r] (O12\t)--(Z1\t);
+    \draw[r] (A2\t)--(I22\t); \draw[r] (I22\t)--(O21\t); \draw[r] (O21\t)--(Z2\t);
+    \draw[b] (A2\t)--(I31\t); \draw[b] (I31\t)--(O32\t); \draw[b] (O32\t)--(Z3\t);
+  }
+  \draw[r] (I110)--(O121); \draw[r] (I111)--(O120);
+  \node[lab] at (0,3.35) {root entrances};
+  \node[lab] at (12,3.35) {root exits};
+  \node[lab] at (3.9,3.35) {entrances};
+  \node[lab] at (8.1,3.35) {exits};
+  \node[lab,text=muted] at (6,2.67) {child $y_1$};
+  \node[lab,text=muted] at (6,.6) {child $y_2$};
+  \node[lab,text=muted] at (6,-1.5) {child $y_3$};
+  \node[lab,text=muted] at (1.9,-3.3) {arcs of player $1$};
+  \node[lab,text=muted] at (6,-3.3) {arcs of player $2$};
+  \node[lab,text=muted] at (10.1,-3.3) {arcs of player $1$};
+\end{tikzpicture}
+\caption{A few arcs of the directed graph for $p=2$. Small boxes are ports. A port of the root has
+many vertices, and two of them are shown. The ports of the root that are active for the
+correct index $f_0$ are shaded. The solid red paths use $f_0$ at the root and are
+complete. In the middle they cross if the bit at the leaf is $1$ (child $y_1$)
+and are parallel if it is $0$ (child $y_2$). The dashed green arcs belong to a wrong
+index. They start from a port that is also active for $f_0$, which can only
+happen if $y_3$ is in band~$0$ for $f_0$. Then a path that enters $y_3$ in this
+way cannot leave it through a port that is active for $f_0$.}
+\label{fig:graph}
+\end{figure}
+
+\paragraph{Relation to earlier work.}
+Our proof is closest to the second of the two proofs of Liu et
+al.~\cite{LNNS26}, whose graph extends the two-level construction of Konrad and
+Naidu~\cite{KN24}. They also use a tree of lookups that arrives in reverse
+order, a blackboard protocol, and a gadget based on induced matchings at every
+level. In their lookup problem, called Hidden Restrictions, the entries of a
+table are indexed by the labels and by all earlier indices on the branch. In
+ours they are indexed by the labels and the current index only, so different
+indices can share the same children. This is what makes the graph smaller, and
+it is also why we need the two ports. For the communication bound, they control
+the information about all the relevant entries jointly. It is enough for us to
+follow one random branch and to measure the distance from uniform in total
+variation.
+
+%=====================================================================
+\section{Related work}\label{sec:related}
+%=====================================================================
+
+\paragraph{Algorithms.}
+McGregor's algorithm~\cite{McG05} uses $(1/\eps)^{O(1/\eps)}$ passes on general
+graphs. The polynomial bound of~\cite{EKS09} for bipartite graphs was improved in~\cite{EKMS12}.
+Ahn and Guha~\cite{AG11,AG13} used linear programming, also for weighted
+matching. The auction algorithm of~\cite{ALT21} needs $O(1/\eps^2)$
+passes, and this is tight for that algorithm~\cite{KNWW26}. For general
+graphs, Fischer, Mitrovi\'c and Uitto~\cite{FMU22} gave the first polynomial
+bound, $O(1/\eps^{19})$ passes. It was improved to $O(1/\eps^6)$~\cite{MMSS25},
+$O(1/\eps^4)$~\cite{IKY25} and $O(1/\eps^2)$~\cite{Ter26,Che26}. If the
+number of passes may depend on $n$, then $O(\log n/\eps)$ passes
+suffice~\cite{AG18,Ass25}, and for bipartite graphs there is an algorithm
+with $O(\log n\cdot\log(1/\eps)/\eps)$ passes and $O(n)$ words of
+space~\cite{AJJST22}. See also~\cite{Tir18,GKMS19,HS23}.
+
+\paragraph{Lower bounds.}
+For one pass, Goel, Kapralov and Khanna~\cite{GKK12} ruled out ratios above
+$\frac23$ using Ruzsa--Szemer\'edi graphs. After further
+progress~\cite{Kap13,Kap21,AJX26a}, Assadi, Jiang and Xiang~\cite{AJX26b} showed
+that the ratio $\frac12$ of the greedy algorithm is optimal. For two passes,
+Assadi~\cite{Ass22} gave a conditional bound, and Konrad and
+Naidu~\cite{KN24} proved unconditionally that the ratio $\frac89$ cannot be beaten by a constant.
+For more passes, Assadi and Sundaresan~\cite{AS23} proved an
+$\Omega(\log(1/\eps))$ bound under a hypothesis on the density of
+Ruzsa--Szemer\'edi graphs. It applies even to estimating $\mu(G)$. Liu et
+al.~\cite{LNNS26} removed the hypothesis for the problem of finding a matching.
+One of their two proofs uses a framework that was developed for maximal independent
+set~\cite{AKNS24}.
+
+Other bounds apply to different ranges of the parameters. Testing for a perfect matching is hard in
+a small number of passes~\cite{GO13}. With much less than $n$ space, estimating
+$\mu(G)$ is hard as well~\cite{AKSY20}, and with $n^{o(1)}$ space it takes $\Omega(1/\eps)$
+passes~\cite{AN21}. Dynamic streams were settled in~\cite{ABKNS25}. The
+survey~\cite{Ass23} covers multi-pass lower bounds for graph
+problems, including~\cite{CKPSSY21}. The order in which our tables arrive is the one used for pointer
+chasing~\cite{NW93}.
+
+\paragraph{Ruzsa--Szemer\'edi graphs.}
+These are graphs whose edges decompose into large induced
+matchings~\cite{RS78}. Constructions with linear-size matchings are
+known~\cite{FLNRRS02,GKK12,AMS12}, as are limits on their number~\cite{FHS17}. Our ports are closely related to the
+construction in~\cite{GKK12}, which also divides vectors into bands along many
+directions with small pairwise inner products.
+
+\paragraph{Random order.}
+If the edges arrive in random order, better ratios are possible in one
+pass~\cite{KMM12,FHMRR20,Ber20,AB21,GKMS19,HWK24}. A one-pass $(1-\eps)$-approximation was announced
+recently~\cite{FHM26}. For the same $\eps$, our bound shows that adversarial
+order requires $\Omega(1/\sqrt\eps)$ passes. Other
+separations between the two models are known~\cite{GM09,CCM08}.
+
+%=====================================================================
+\section{Preliminaries}\label{sec:prelims}
+%=====================================================================
+
+\paragraph{Streaming algorithms.}
+A \emph{fractional matching} of $G$ assigns a weight of at least $0$ to every edge
+such that the weights at each vertex add up to at most $1$. Its size is the sum
+of all weights. We call an ordinary matching \emph{integral} when we want to
+stress the difference.
+
+A $p$-pass algorithm reads the list of edges of $G$ from beginning to end $p$
+times, in the same order each time. It uses $S$ bits of space if its memory
+has at most $2^S$ states. After the last pass it outputs an integral or fractional matching that
+depends only on its final state. A fractional matching is given as a list of edges with positive weights. A randomized algorithm also has free access to
+a random string, both during the passes and when it computes the output. The graph is simple, and only edge insertions occur.
+
+\paragraph{Notation.}
+We write $[t]=\{1,\dots,t\}$, and $\log$ denotes the logarithm to base $2$.
+For a finite set $\Sigma$, let $\Unif(\Sigma)$ be the uniform distribution on
+it. We write $\Law(X)$ for the distribution of a random variable $X$, and
+$\Law(X\mid T)$ for its conditional distribution given $T$. This is a random
+distribution that depends on the value of $T$. The total variation distance between
+distributions $P$ and $P'$ on $\Sigma$ is
+\[
+   \TV(P,P')=\tfrac12\sum_{x\in\Sigma}|P(x)-P'(x)| .
+\]
+It is convex in each argument. If $g$ is a function from $\Sigma$ to $[0,1]$, then
+the expectations of $g$ under $P$ and $P'$ differ by at most $\TV(P,P')$.
+
+\paragraph{Information.}
+We use entropy $H$ and mutual information $I$, both in bits~\cite{CT06}. If $X$
+is uniform on $\Sigma$, then
+$I(X;T)=\E\,\KL\bigl(\Law(X\mid T)\,\Vert\,\Unif(\Sigma)\bigr)$. Pinsker's inequality then gives
+\begin{equation}\label{eq:pinsker}
+   \E\,\TV\bigl(\Law(X\mid T),\Unif(\Sigma)\bigr)^2\ \le\ I(X;T).
+\end{equation}
+If $X=(X_1,X_2,\dots)$ is a finite sequence of independent variables, then
+$\sum_{l}I(X_l;T)\le I(X;T)$, because conditional
+entropy is subadditive.
+
+\paragraph{Blackboard protocols.}
+Players $0,1,\dots,p$ hold independent inputs $f_0,\dots,f_p$. In each
+\emph{round} they write one message each on a board that everyone can see, in
+the order $p,p-1,\dots,1,0$. A message is a function of the player's input
+and the current contents of the board, and its length is fixed in advance. At the end the
+output is computed from the board. The \emph{communication cost} $B$ is the
+total number of bits written. We use the following standard fact~\cite{RY20}.
+
+\begin{fact}\label{fact:rectangle}
+In a deterministic protocol, condition on the contents of the board at any fixed time.
+Then the inputs are still independent. Moreover, the conditional distribution
+of $f_j$ changes only when player $j$ writes.
+\end{fact}
+\begin{proof}
+Initially every combination of inputs is possible. Once the board so far is fixed, the next
+message depends only on the writer's input, so it removes some values of that
+input and has no effect on the others. The set of inputs consistent with the
+board is therefore always a product of $p+1$ sets, and a message by player $j$ changes only
+the set that belongs to $f_j$. Independent inputs remain independent when we
+condition on a product set.
+\end{proof}
+
+%=====================================================================
+\section{The lookup problem}\label{sec:lookup}
+%=====================================================================
+
+\subsection{Definition}
+
+The problem is described by finite sets of \emph{labels} $Y_1,\dots,Y_p$ and
+integers $t_1,\dots,t_p\ge1$. An \emph{address} of length $j$ is a
+sequence of labels from
+\[
+   \cA_j=Y_1\times\dots\times Y_j .
+\]
+We write $\varnothing$ for the empty address, $\alpha y$ for the address $\alpha$
+followed by the label $y$, and $N_j=|\cA_j|$. The addresses form a tree of depth $p$, in
+which the children of $\alpha\in\cA_{j-1}$ are the nodes $\alpha y$ with $y\in Y_j$. We say
+that the nodes in $\cA_{j-1}$ are at \emph{level} $j$, so the root is at level $1$.
+The nodes in $\cA_p$ are the \emph{leaves}.
+
+Each node $\alpha$ of the tree has a hidden \emph{index} $\iota(\alpha)$. For
+a node at level $j\le p$ it is an element of $[t_j]$. For a leaf it is a bit in
+$\{0,1\}$, and we also call it the \emph{value} of the leaf. The indices are
+determined by the players' inputs. Player $0$ holds $f_0\in[t_1]$. For
+$1\le j\le p$, player $j$ holds a table $f_j$ that has an entry
+$f_j(\alpha,i)$ for every address $\alpha\in\cA_j$ and every
+$i\in[t_j]$. The entries of $f_j$ lie in $[t_{j+1}]$ if $j<p$ and in $\{0,1\}$ if
+$j=p$. The index of the root is $\iota(\varnothing)=f_0$, and
+\begin{equation}\label{eq:lookup}
+   \iota(\alpha y)=f_j\bigl(\alpha y,\iota(\alpha)\bigr)
+   \qquad\text{for }\alpha\in\cA_{j-1},\ y\in Y_j .
+\end{equation}
+In words, the index of a node tells us where to look up the indices of its children.
+All inputs are independent and uniform. The goal is to
+output the values $\iota(w)$ at many leaves $w\in\cA_p$. The protocol can
+choose the leaves.
+
+\subsection{The communication bound}
+
+\begin{lemma}\label{lem:lookup}
+Consider a deterministic $p$-round protocol with communication cost $B$ whose output is a set of
+$k$ distinct leaves together with a claimed value for each of them. If all $k$ values are
+correct with probability at least $2/3$ over the random inputs, then
+\begin{equation}\label{eq:lookupbound}
+   \frac{k}{6N_p}\ \le\ \sum_{j=1}^p\sqrt{\frac{B}{N_jt_j}} .
+\end{equation}
+\end{lemma}
+
+Note that $N_jt_j$ is the number of entries of $f_j$. The lemma says that if $B$ is much smaller than every
+table, then the protocol cannot output a constant fraction of the leaves
+correctly.
+
+\begin{proof}
+Let $W=(W_1,\dots,W_p)$ be a uniformly random leaf, independent of the inputs
+and hence of the board. Write $W_{\le j}$ for its prefix of length $j$. Let
+\[
+   X_j=\iota(W_{\le j-1}),\qquad 1\le j\le p+1,
+\]
+be the indices on the branch of $W$. Thus $X_1=f_0$, and
+$X_{j+1}=f_j(W_{\le j},X_j)$ by~\eqref{eq:lookup}.
+
+\medskip
+\noindent\emph{Predicting one value.}
+We use the protocol to predict $X_{p+1}=\iota(W)$. If $W$ is one of the $k$
+leaves in the output, predict the claimed value. Otherwise, predict a uniformly
+random bit. Since $W$ is independent of the board, it is one of
+the $k$ leaves with probability $k/N_p$, independently of whether all the claims are
+correct. The prediction is thus correct with probability at least
+\[
+   \frac{k}{N_p}\cdot\frac23+\Bigl(1-\frac{k}{N_p}\Bigr)\frac12
+   \ =\ \frac12+\frac{k}{6N_p}.
+\]
+On the other hand, if $\iota(W)$ were uniform given $W$ and the final board, every prediction
+would be correct with probability exactly $1/2$. Hence the left-hand side
+of~\eqref{eq:lookupbound} is at most the expected distance of $\iota(W)$ from
+uniform, given $W$ and the final board.
+
+\medskip
+\noindent\emph{Following the branch.}
+Let $T_j$ be the contents of the board just after player $j$ writes in round $j$, for
+$1\le j\le p$, and let $T_{p+1}$ be the final board. Put
+\[
+   \Delta_j=\E\,\TV\bigl(\Law(X_j\mid T_j,W),\ \Unif\bigr),
+\]
+where $\Unif$ is the uniform distribution on the possible values of $X_j$. We
+have just shown that the left-hand side of~\eqref{eq:lookupbound} is at most
+$\Delta_{p+1}$. Also $\Delta_1=0$, because player $0$ has not yet written
+anything at time $T_1$. It remains to show that
+\begin{equation}\label{eq:step}
+   \Delta_{j+1}\ \le\ \Delta_j+\sqrt{\frac{B}{N_jt_j}}
+   \qquad\text{for }1\le j\le p .
+\end{equation}
+
+The key point is the order of the messages. Player $j$ is
+silent between $T_j$ and $T_{j+1}$. For $j<p$, its next message is in round
+$j+1$, after the message of player $j+1$. For $j=p$, it has already written its
+last message. By
+\cref{fact:rectangle}, the distribution of $f_j$ given the board is the same at both times. Moreover, given $T_{j+1}$ and
+$W$, the table $f_j$ is independent of $X_j$, which is determined by $W$ and
+$f_0,\dots,f_{j-1}$.
+
+For an entry $(\alpha,i)$ of $f_j$, let
+\[
+   \tau_{\alpha,i}=\TV\bigl(\Law(f_j(\alpha,i)\mid T_j),\ \Unif\bigr)
+\]
+be its distance from uniform at time $T_j$. This is a random variable
+that depends only on $T_j$. Given $T_{j+1}$ and $W$, the index
+$X_{j+1}$ is the entry of $f_j$ at $(W_{\le j},X_j)$. Its distribution is therefore a mixture of
+the distributions of the entries $(W_{\le j},i)$ at time $T_j$, with weights
+$\Pr[X_j=i\mid T_{j+1},W]$. By convexity of total variation distance,
+\[
+   \Delta_{j+1}\ \le\ \E\,\tau_{W_{\le j},X_j} .
+\]
+
+Now condition only on $T_j$ and $W$, and replace $X_j$ by a uniformly random
+index. The numbers $\tau_{\alpha,i}$ lie in $[0,1]$, so this changes the
+expectation by at most $\Delta_j$. Since $W_{\le j}$ is uniform on $\cA_j$ and
+independent of $T_j$, after the replacement we are looking at a uniformly
+random entry of the table:
+\[
+   \Delta_{j+1}\ \le\ \Delta_j+\frac1{N_jt_j}\sum_{\alpha,i}\E\,\tau_{\alpha,i}
+   \ \le\ \Delta_j+\Bigl(\frac1{N_jt_j}\sum_{\alpha,i}\E\,\tau_{\alpha,i}^2\Bigr)^{1/2}.
+\]
+The second step is the Cauchy--Schwarz inequality. The entries of $f_j$ are independent and uniform, so
+\eqref{eq:pinsker} and the subadditivity noted below it give
+\[
+   \sum_{\alpha,i}\E\,\tau_{\alpha,i}^2\ \le\ \sum_{\alpha,i}I\bigl(f_j(\alpha,i);T_j\bigr)
+   \ \le\ I(f_j;T_j)\ \le\ H(T_j)\ \le\ B .
+\]
+This proves~\eqref{eq:step}. Summing over $j$ completes the proof.
+\end{proof}
+
+%=====================================================================
+\section{Ports}\label{sec:ports}
+%=====================================================================
+
+We now define the labels and the ports for one level of the tree. A path in our
+graph will enter a child $y$ through an entrance port and leave it through an
+exit port. Both ports depend on an index $i$. All indices share the same
+children and the same ports, and we need to make sure that a path cannot mix
+two indices.
+
+Let $d$ be a multiple of $8p$. The labels are the vectors
+\[
+   Y=(\Z_{8pd})^d ,
+\]
+where $\Z_{8pd}$ denotes the integers modulo $8pd$.
+Let $\chi_1,\dots,\chi_t\in\{-1,1\}^d$ be sign vectors that are nearly
+orthogonal, in the sense that
+\begin{equation}\label{eq:orth}
+   |\langle\chi_i,\chi_{i'}\rangle|<\frac{d}{64p^2}\qquad\text{for all }i\ne i'.
+\end{equation}
+
+\paragraph{Bands.}
+The \emph{score} of $y\in Y$ for the index $i$ is
+\[
+   \ell_i(y)=\langle\chi_i,y\rangle \bmod 8pd\ \in\{0,\dots,8pd-1\}.
+\]
+Divide the possible scores into $8p$ \emph{bands} of length $d$, so that band
+$b$ is the interval $[bd,(b+1)d)$ for $0\le b<8p$. The \emph{middle} of a band
+is what remains after we remove an interval of length $\frac{d}{8p}$ at each of
+its two ends. A label $y$ is \emph{active} for $i$ if $\ell_i(y)$ lies in the
+middle of a band $b\ge2$. We then write $b_i(y)=b$, and denote the set of active
+labels by $D_i\subseteq Y$.
+
+\paragraph{Ports.}
+A \emph{port} is a pair $(b,v)$ with $2\le b<8p$ and $v\in Y$. The entrance port
+and the exit port of $y\in D_i$ for the index $i$ are
+\begin{equation}\label{eq:ports}
+   \pin_i(y)=\bigl(b,\ y-b\chi_i\bigr),\qquad
+   \pout_i(y)=\bigl(b,\ y-(b-1)\chi_i\bigr),\qquad\text{where }b=b_i(y).
+\end{equation}
+Since $\langle\chi_i,\chi_i\rangle=d$, subtracting $\chi_i$ from a vector lowers
+its score for $i$ by exactly $d$ and moves it down by one band. So the vector in
+$\pin_i(y)$ has its score in the middle of band $0$, and the vector in
+$\pout_i(y)$ has its score in the middle of band $1$ (\cref{fig:bands}). The
+ports $\pin_i(y)$ with $y\in D_i$ are the \emph{active entrance ports} for $i$,
+and the ports $\pout_i(y)$ with $y\in D_i$ are the \emph{active exit ports} for
+$i$.
+
+The same port may be active for several indices and belong to a different label
+for each of them. Saying that $\pin_{i'}(y)$ is an active entrance port for $i$
+means that it equals $\pin_i(y')$ for some $y'\in D_i$, and $y'$ need not be
+$y$. Part~\ref{P:check} of the next lemma is the property that prevents a path
+from mixing indices.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1.8cm,y=1cm,>=Stealth]
+  \foreach \h in {0,...,7}{
+    \fill[black!6] (\h+.015,0) rectangle (\h+.985,.6);
+    \node[font=\small,text=muted] at (\h+.5,-.28) {band $\h$};
+  }
+  \fill[sea!20] (.125,0) rectangle (.875,.6);
+  \fill[rust!20] (1.125,0) rectangle (1.875,.6);
+  \foreach \h in {2,...,7}{\fill[teal!22] (\h+.125,0) rectangle (\h+.875,.6);}
+  \node[font=\footnotesize,text=sea] at (.5,.3) {entrance};
+  \node[font=\footnotesize,text=rust] at (1.5,.3) {exit};
+  \node[text=teal] at (5.5,.3) {$y$};
+  \draw[->,sea,thick] (5.57,.68) to[out=142,in=34] node[pos=.5,above,font=\small] {$y-5\chi_i$} (.5,.68);
+  \draw[->,rust,thick] (5.43,.68) to[out=155,in=25] node[pos=.5,below,font=\small] {$y-4\chi_i$} (1.5,.68);
+\end{tikzpicture}
+\caption{Scores for the index $i$ when $p=1$. The middle of each band is
+colored. Active labels have their scores in the middle of bands $2$ to $7$. A
+label $y$ in band $5$ moves to band $0$ for its entrance port and to band $1$ for its exit
+port.}
+\label{fig:bands}
+\end{figure}
+
+\begin{lemma}\label{lem:ports}
+The following hold for every $i\in[t]$.
+\begin{enumerate}[label=\textup{(\roman*)},leftmargin=2.2em,itemsep=2pt]
+\item\label{P:count} $|D_i|=\bigl(1-\frac1{4p}\bigr)^2|Y|$.
+\item\label{P:inj} The maps $\pin_i$ and $\pout_i$ are injective on $D_i$.
+\item\label{P:name} If $y\in D_i$, then $y$ and either of the two ports $\pin_i(y)$ and $\pout_i(y)$
+determine $i$. The two ports together determine both $i$ and $y$.
+\item\label{P:check} Let $y$ be active for both $i'$ and $i''$. If $\pin_{i'}(y)$
+is an active entrance port for $i$ and $\pout_{i''}(y)$ is an active exit port
+for $i$, then $i'=i''=i$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+\ref{P:count} Fix all coordinates of $y$ except the first. As the first
+coordinate runs over $\Z_{8pd}$, the score $\ell_i(y)$ takes every value exactly
+once. A fraction $1-\frac2{8p}$ of the scores lies in a band $b\ge2$, and the
+same fraction of each band is in its middle.
+
+\ref{P:inj} A port records $b$, and for fixed $b$ the map is a translation.
+
+\ref{P:name} The sign vectors are distinct by~\eqref{eq:orth}. From $y$ and a
+port we know $c\chi_i$ modulo $8pd$, where $c\in\{b,b-1\}$ is known. Since
+$1\le c<8p$ and $d\ge2$, the residues $c$ and $-c$ are different, so we can read
+off $\chi_i$. The difference of the vectors in the two ports is $\chi_i$, and
+$y$ is then determined by $\pin_i(y)$.
+
+\ref{P:check} We first show that
+\begin{align}
+   &\text{if }i'\ne i,\text{ then }\ell_i(y)\text{ lies in band }0,\label{eq:band0}\\
+   &\text{if }i''\ne i,\text{ then }\ell_i(y)\text{ lies in band }1.\label{eq:band1}
+\end{align}
+Suppose that $i'\ne i$, and let $b=b_{i'}(y)$. Since $\pin_{i'}(y)$ is an active
+entrance port for $i$, the score of its vector $y-b\chi_{i'}$ for $i$ is in the
+middle of band $0$. To get back to $y$ we add $b\chi_{i'}$, which changes the
+score for $i$ by $b\langle\chi_i,\chi_{i'}\rangle$. By~\eqref{eq:orth} and
+$b<8p$, this is less than $\frac{d}{8p}$ in absolute value. Such a change cannot
+move a score from the middle of a band to another band, which
+proves~\eqref{eq:band0}. The proof of~\eqref{eq:band1} is the same, with $b-1$
+and band $1$ in place of $b$ and band $0$.
+
+The score $\ell_i(y)$ cannot be in both bands, so $i'$ and $i''$ are not both
+different from $i$. If exactly one of them equals $i$, then $y$ is active for
+$i$, and $\ell_i(y)$ lies in a band $b\ge2$. This contradicts whichever
+of~\eqref{eq:band0} and~\eqref{eq:band1} applies to the other one.
+\end{proof}
+
+There are exponentially many sign vectors that satisfy~\eqref{eq:orth}.
+
+\begin{lemma}\label{lem:signs}
+There is a constant $\beta\in(0,1)$ that depends only on $p$ such that for all
+sufficiently large $d$ there are $t\ge2^{\beta d}$ vectors in $\{-1,1\}^d$ that
+satisfy~\eqref{eq:orth}.
+\end{lemma}
+\begin{proof}
+Let $\beta=2^{-14}p^{-4}$, and choose $t=\lfloor e^{\beta d}\rfloor$ vectors
+independently and uniformly at random. This is at least $2^{\beta d}$ when $d$
+is large. By Hoeffding's inequality, a given pair violates~\eqref{eq:orth} with
+probability at most $2e^{-(d/64p^2)^2/(2d)}=2e^{-2\beta d}$. There are fewer than
+$t^2/2$ pairs, so with positive probability no pair violates~\eqref{eq:orth}.
+\end{proof}
+
+%=====================================================================
+\section{The graph}\label{sec:graph}
+%=====================================================================
+
+We now turn the lookup problem into a matching problem. For each level
+$j\in[p]$ we use the construction of \cref{sec:ports} with a dimension $d_j$ to
+be chosen later. We denote the resulting labels by $Y_j$, the set of ports by
+$\cP_j$, the number of sign vectors by $t_j$, and the number of active labels
+for an index by $a_j$. By \cref{lem:ports}\ref{P:count}, $a_j$ does not depend
+on the index. Whether a label is active depends on the level and the index, but
+we omit the level from the notation $D_i$, $\pin_i$ and $\pout_i$.
+
+Let $K_{p+1}=2$ and $K_j=a_jK_{j+1}$ for $1\le j\le p$. Put $R=K_1$. \Cref{lem:paths}
+will show that $K_j$ is the number of paths through a node at level $j$ for any
+fixed index.
+
+\subsection{The directed graph}
+
+The vertices of the directed graph $\dg$ depend only on the parameters. For each level $j\in[p]$ and each
+$\alpha\in\cA_{j-1}$, there are two arrays of vertices, the \emph{entrances}
+$\In_\alpha$ and the \emph{exits} $\Out_\alpha$. Each is a copy of
+$\cP_j\times[K_{j+1}]$. That is, every port is expanded into a
+block of $K_{j+1}$ vertices, and the vertices in a block have \emph{positions} $u\in[K_{j+1}]$. At the last
+level the two positions are $0$ and $1$.
+
+Call an entrance $(\pi,u)$ \emph{active} for $i\in[t_j]$ if $\pi$ is an active entrance
+port for $i$, and similarly for exits. By \cref{lem:ports}\ref{P:inj}, each of the two arrays at level $j$ has
+$a_jK_{j+1}=K_j$ active vertices for $i$. We fix a numbering of them by
+$[K_j]$.
+
+The arcs depend on the tables. Player $j$ generates the following arcs for each entry $(\alpha y,i)$ of
+$f_j$, where $\alpha\in\cA_{j-1}$, $y\in Y_j$ and $y$ is active for $i$. Let $g=f_j(\alpha y,i)$
+be the content of the entry. Entries for which $y$ is not active generate no arcs.
+\begin{itemize}[leftmargin=1.5em,itemsep=3pt]
+\item If $j<p$, then $g$ is an index for the child $\alpha y$. For each
+$u\in[K_{j+1}]$ there is an arc from the entrance $(\pin_i(y),u)$ of $\alpha$ to the
+$u$th active entrance of $\alpha y$ for $g$, and an arc from the
+$u$th active exit of $\alpha y$ for $g$ to the exit $(\pout_i(y),u)$ of $\alpha$.
+\item If $j=p$, then $g$ is a bit. For each $u\in\{0,1\}$ there is an arc from the entrance
+$(\pin_i(y),u)$ of $\alpha$ to the exit $(\pout_i(y),u\oplus g)$ of $\alpha$, where $\oplus$ is addition modulo $2$.
+\end{itemize}
+Thus the two arcs of an entry of the last table are parallel if its bit is $0$,
+and they cross if its bit is $1$.
+
+By \cref{lem:ports}\ref{P:name}, the two endpoints of an arc determine the entry
+that generates it. For $j<p$ the endpoints show $\alpha$, $y$ and one of the ports
+$\pin_i(y)$ and $\pout_i(y)$, and for $j=p$ they show $\alpha$ and both ports. In
+particular, no two entries generate the same arc.
+
+\begin{lemma}\label{lem:paths}
+Let $\alpha\in\cA_{j-1}$ and $i\in[t_j]$. There are exactly $K_j$ directed paths in
+$\dg$ from an active entrance of $\alpha$ for $i$ to an active exit of $\alpha$ for $i$. They are vertex-disjoint, and every active entrance and
+every active exit of $\alpha$ for $i$ is on one of them.
+
+Suppose moreover that $i=\iota(\alpha)$. Then each of these paths contains exactly one arc of player $p$. The entry that generates this arc
+has the form $(w,\iota(w'))$, where $w$ is a leaf below $\alpha$ and $w'$ is its parent, so its content is $\iota(w)$. For each leaf $w$,
+either two of the paths or none of them use an entry at~$w$.
+\end{lemma}
+
+\begin{proof}
+We use induction on $j$, from $j=p$ down to $1$. Let first $j=p$. A path from $\In_\alpha$ to $\Out_\alpha$ is a single arc. It is generated by one
+entry $(\alpha y,i')$, and goes from port $\pin_{i'}(y)$ to port $\pout_{i'}(y)$. If both of these
+ports are active for $i$, then $i'=i$ by \cref{lem:ports}\ref{P:check}. The paths are thus exactly the arcs of the
+entries $(\alpha y,i)$ with $y\in D_i$. For each such $y$ they
+match the two positions of $\pin_i(y)$ with those of $\pout_i(y)$. This proves both parts.
+
+Now let $j<p$. The only arcs that leave an exit of a child $\alpha y$ lead to
+exits of $\alpha$. So a path that enters the child $\alpha y$ stays in its
+subtree until it returns to $\alpha$ through an exit of $\alpha y$. Hence a path from
+$\In_\alpha$ to $\Out_\alpha$ enters and leaves the same child.
+
+Consider a path between active vertices for $i$. Suppose
+that it enters the child $\alpha y$ by an arc of the entry $(\alpha y,i')$ and leaves it by an arc
+of the entry $(\alpha y,i'')$. Then $\pin_{i'}(y)$ and $\pout_{i''}(y)$ are active for $i$,
+so \cref{lem:ports}\ref{P:check} gives $i'=i''=i$. Both arcs belong to the same entry, and the part of the path inside
+the child runs from an active entrance to an active exit of $\alpha y$ for the index $f_j(\alpha y,i)$.
+
+By induction there are exactly $K_{j+1}$ such paths inside the child, they are disjoint, and they
+cover all active entrances and exits of the child for this index. The arcs of the entry $(\alpha y,i)$ extend them to
+$K_{j+1}$ disjoint paths that cover the blocks of $\pin_i(y)$ and $\pout_i(y)$. Different labels $y\in D_i$ have
+different children and, by \cref{lem:ports}\ref{P:inj}, different ports. Altogether there are
+$a_jK_{j+1}=K_j$ disjoint paths that cover the active vertices. If $i=\iota(\alpha)$, then
+$f_j(\alpha y,i)=\iota(\alpha y)$ by~\eqref{eq:lookup}, and the second part follows by induction.
+\end{proof}
+
+We apply the lemma to the root. There are $R=K_1$ disjoint paths from the entrances of the root to
+its exits that are active for $f_0$. We call them the \emph{complete paths}.
+
+\subsection{The bipartite graph}
+
+We obtain a bipartite graph $G$ from $\dg$ by the usual vertex splitting. Replace every vertex $v$
+outside the two arrays of the root by a left copy $v_L$ and a right copy $v_R$, joined by an edge. Each
+entrance of the root has only a left copy, and each exit of the root has only a right copy. An arc from $v$ to $v'$ becomes the
+edge $v_Lv'_R$.
+
+Finally, attach a \emph{pendant vertex}, that is, a new vertex of degree one, to every entrance and every exit of the root
+that is not active for $f_0$. Let $M$ be the matching that consists of all the edges
+$v_Lv_R$ and all the edges to pendant vertices. The unmatched vertices are
+the $R$ active entrances on the left and the $R$ active exits on the right. The edges $v_Lv_R$ are the same for all inputs. The edges to pendant vertices
+depend only on $f_0$, and we assign them to player $0$.
+
+\begin{lemma}\label{lem:graph}
+The graph $G$ has a perfect matching, and $|M|=\mu(G)-R$. Given $f_0$ and any matching $Q$
+in $G$, one can compute at least $(|Q|-|M|)/2$ distinct leaves $w\in\cA_p$ together with the correct values $\iota(w)$.
+\end{lemma}
+
+\begin{proof}
+An $M$-augmenting path, followed from its left endpoint, starts at an active entrance of the root. It
+alternates between edges $v_Lv'_R$ that come from arcs and edges of $M$. Whenever it reaches a right copy
+$v'_R$ with a left copy $v'_L$, it continues to $v'_L$, and at an active exit of the root it ends. It cannot visit an inactive exit of the root, because the only
+way to continue from there leads to a pendant vertex. Hence the $M$-augmenting paths
+correspond exactly to the complete paths in $\dg$. There are $R$ of them, they are disjoint, and they cover all the unmatched vertices. Augmenting along
+all of them gives a perfect matching.
+
+Now consider a matching $Q$ and the symmetric difference of $M$ and $Q$. Its components are paths and
+cycles on which the edges of $M$ and $Q$ alternate. Only an $M$-augmenting path has more edges from $Q$ than from $M$, and
+then only one more. So at least $|Q|-|M|$ components are $M$-augmenting
+paths. Since $f_0$ determines $M$, we can find them. By \cref{lem:paths}, each of them contains exactly
+one edge that comes from an arc of player $p$. This arc shows a leaf $w$, and $\iota(w)$ is $0$ if
+its endpoints have the same position and $1$ otherwise. At most two of the paths give the same leaf.
+\end{proof}
+
+%=====================================================================
+\section{Proof of the main theorem}\label{sec:proof}
+%=====================================================================
+
+\subsection{The size of the graph}
+
+\begin{lemma}\label{lem:size}
+We have $N_p\le R\le2N_p$, and $\mu(G)\le32p^2R$.
+\end{lemma}
+
+\begin{proof}
+By \cref{lem:ports}\ref{P:count} and Bernoulli's inequality,
+\begin{equation}\label{eq:survive}
+   \prod_{j=1}^p\frac{a_j}{|Y_j|}\ =\ \Bigl(1-\frac1{4p}\Bigr)^{2p}\ \ge\ \frac12 .
+\end{equation}
+Since $N_p=|Y_1|\cdots|Y_p|$ and $R=2a_1\cdots a_p$, this gives the first
+statement.
+
+Consider level $j$. There are $N_{j-1}$ nodes at this level, and each has two
+arrays of size $|\cP_j|K_{j+1}\le8p\,|Y_j|\,K_{j+1}$. So the level has at most
+$16p\,N_jK_{j+1}$ vertices. Since $R=a_1\cdots a_jK_{j+1}$, \eqref{eq:survive}
+also shows that $N_jK_{j+1}\le2R$. Thus $\dg$ has at most $32p^2R$ vertices.
+
+Every edge of $M$ either joins the two copies of a vertex of $\dg$ outside the
+root arrays, or contains an inactive vertex of one of the root arrays. The $2R$
+active vertices of the root arrays are not matched by $M$. So
+$|M|\le32p^2R-2R$, and $\mu(G)=|M|+R\le32p^2R$.
+\end{proof}
+
+\subsection{Choosing the dimensions}
+
+\Cref{lem:lookup} is useful if every table has many more entries than there are
+leaves. The number of leaves below a child of a node at level $j$ is
+$N_p/N_j=|Y_{j+1}|\cdots|Y_p|$, so we want $t_j$ to be much larger than this
+number. Here $\log t_j$ is proportional to $d_j$, and $\log|Y_j|$ is larger than
+$d_j$ only by a logarithmic factor. So it suffices that the dimensions shrink by
+a somewhat larger factor from each level to the next.
+
+Let $m$ be a large multiple of $8p$, and let $\beta$ be the constant in
+\cref{lem:signs}. We choose
+\[
+   d_j=m\,r^{p-j},\qquad\text{where } r=\Bigl\lceil\frac8\beta\log m\Bigr\rceil ,
+\]
+and $t_j\ge2^{\beta d_j}$. For large $m$ we have $8pd_j\le m^2$ for all $j$, and therefore
+\begin{equation}\label{eq:labels}
+   \log|Y_j|=d_j\log(8pd_j)\le2d_j\log m .
+\end{equation}
+The sum of the dimensions after level $j$ is at most $2d_j/r$. Hence
+\[
+   \log\frac{N_p}{N_j}\ \le\ 2\log m\sum_{l>j}d_l\ \le\ \frac{4d_j\log m}{r}
+   \ \le\ \frac{\beta d_j}{2},
+\]
+and since $d_j\ge m$,
+\begin{equation}\label{eq:cells}
+   N_jt_j\ \ge\ N_p\,2^{\beta d_j/2}\ \ge\ N_p\,2^{\beta m/2}
+   \qquad\text{for }1\le j\le p .
+\end{equation}
+
+Let $n=2\mu(G)$ be the number of vertices of $G$. By \cref{lem:size},
+$2N_p\le n\le128p^2N_p$. In particular, $n$ tends to infinity with $m$. We express
+$m$ in terms of $n$. On the one hand, $n\ge|Y_p|\ge2^m$, so $\log m\le\log\log n$. On the other
+hand, \eqref{eq:labels} gives $\log N_p\le4d_1\log m=O(m\log^pm)$, where the
+constant depends only on $p$. Therefore
+\begin{equation}\label{eq:m}
+   m\ =\ \Omega\Bigl(\frac{\log n}{(\log\log n)^p}\Bigr) .
+\end{equation}
+
+\subsection{From streaming to communication}
+
+\begin{proof}[Proof of \cref{thm:space}]
+Suppose that an algorithm as in the theorem uses $S$ bits of space. Choose the
+inputs $f_0,\dots,f_p$ uniformly at random. The stream consists of the edges
+generated by player $p$, then those of player $p-1$, and so on, ending with
+those of player $0$. The edges $v_Lv_R$ do not depend on the inputs, and we put them at the
+beginning, in the block of player $p$. Within a block we use a fixed order of
+the table entries.
+
+The algorithm succeeds with probability at least $2/3$ on every graph. So we can
+fix its random string in such a way that it succeeds with probability at least
+$2/3$ over the random inputs.
+
+The players simulate this deterministic algorithm. Each player runs it on its
+own block, starting from the memory state that the previous player wrote on the
+board, and then writes the new state. One pass corresponds to one round. After
+the last round, player $0$ also writes $f_0$. This takes at most $\lceil\log n\rceil$ bits,
+since there are only $2^{d_1}$ sign vectors, and so $t_1\le2^{d_1}\le|Y_1|\le n$. The communication cost is
+\[
+   B\ \le\ p(p+1)S+\lceil\log n\rceil .
+\]
+
+The final board determines the output of the algorithm and the index $f_0$.
+Suppose that the algorithm succeeds. Let $G'$ be the graph formed by the edges in its output, or by those of
+positive weight if the output is fractional. In a bipartite graph, the maximum
+size of a fractional matching is equal to the maximum size of an integral
+matching~\cite[Chapter~18]{Sch03}. So $G'$, which is a subgraph of $G$, contains
+an integral matching $Q$ that is at least as large as the output, and
+$|Q|\ge(1-\eps)\mu(G)$. Since $\eps\le1/(64p^2)$ and $\mu(G)\le32p^2R$,
+\[
+   |Q|-|M|\ \ge\ (1-\eps)\mu(G)-\bigl(\mu(G)-R\bigr)\ =\ R-\eps\mu(G)\ \ge\ \frac R2 .
+\]
+By \cref{lem:graph}, the correct values of $k=\lceil R/4\rceil$ distinct leaves
+can be computed from the board. If this computation does not give $k$ leaves,
+which only happens when the algorithm fails, the protocol outputs arbitrary
+values for $k$ arbitrary leaves. We have $k\ge N_p/4$, so \cref{lem:lookup}
+and~\eqref{eq:cells} give
+\[
+   \frac1{24}\ \le\ \frac{k}{6N_p}\ \le\ \sum_{j=1}^p\sqrt{\frac{B}{N_jt_j}}
+   \ \le\ p\,\sqrt{\frac{B}{N_p\,2^{\beta m/2}}} .
+\]
+Since $N_p=\Omega(n)$, it follows that $B=\Omega(n\,2^{\beta m/2})$, where the constant
+depends only on $p$. Together with the upper bound on $B$ and with~\eqref{eq:m}, this gives
+$S\ge n\cdot2^{c\log n/(\log\log n)^p}=n^{1+c/(\log\log n)^p}$ for a suitable constant $c>0$ and
+all large $m$. Every large multiple $m$ of $8p$ gives such an $n$, so there are
+infinitely many of them.
+\end{proof}
+
+%=====================================================================
+\section{Open problems}\label{sec:open}
+%=====================================================================
+
+The number of passes needed for a $(1-\eps)$-approximation is now known to be
+between $\Omega(\eps^{-1/2})$ and $O(\eps^{-2})$. We do not know which exponent
+is right. In our construction each of the $p$ levels has $\Theta(pR)$ vertices.
+Improving the exponent with this approach would require levels with $o(pR)$
+vertices.
+
+Our bound is about finding a matching. Is there also an unconditional lower
+bound on the number of passes that is polynomial in $1/\eps$ for estimating
+$\mu(G)$ up to a factor of $1\pm\eps$ in semi-streaming space?
+
+\section*{AI use}\addcontentsline{toc}{section}{AI use}
+GPT-6.3 Astra (OpenAI) solved this problem completely and without supervision,
+including the construction and the proof. Claude (Anthropic) was used to
+polish the paper and the writing.
+
+A Lean~4 formalization of \cref{thm:main,thm:space} is available in the
+\href{https://github.com/farhadi94/sqrt-pass-matching-lower-bound}{accompanying repository}. It
+depends only on the standard axioms of Lean. The formal version is more general
+than the paper. It covers all sufficiently large $n$ and any constant success probability, and it
+gives a better constant.
+
+\begingroup
+\small
+\raggedright
+\let\origbibliography\thebibliography
+\renewcommand{\thebibliography}[1]{%
+  \origbibliography{#1}%
+  \interlinepenalty=10000
+  \setlength{\itemsep}{2.5pt}%
+  \setlength{\parskip}{0pt}%
+}
+\bibliographystyle{alphaurl}
+\bibliography{refs}
+\endgroup
+
+\end{document}
